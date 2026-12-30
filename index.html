@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Peak Baggers</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#9cc3d9;font:15px system-ui,sans-serif;color:#14232b;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+#hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 0;pointer-events:none;text-shadow:0 0 4px #fff}
+#bar{height:12px;background:#14232b55;margin:4px 0;border-radius:6px;overflow:hidden}
+#fill{height:100%;background:#f2a71b}
+.row{display:flex;justify-content:space-between;font-weight:700}
+[hidden]{display:none!important}
+#menu{position:fixed;inset:0;overflow:auto;background:#e8f1f4;padding:calc(env(safe-area-inset-top,0px) + 24px) 20px calc(env(safe-area-inset-bottom,0px) + 24px);touch-action:pan-y}
+input{display:block;box-sizing:border-box;width:100%;margin:8px 0;padding:12px;font:inherit;user-select:text;-webkit-user-select:text}
+h1{font:900 40px/1 Georgia,serif;margin:0 0 8px}
+button{display:block;width:100%;text-align:left;margin:10px 0;padding:14px;border:2px solid #14232b;border-radius:4px;background:#fff;color:#14232b;font:inherit}
+#stick,#knob{position:fixed;border-radius:50%;pointer-events:none;display:none}
+#stick{width:100px;height:100px;margin:-50px;border:3px solid #fff}
+#knob{width:44px;height:44px;margin:-22px;background:#fff}
+#actions{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 92px);display:flex;flex-direction:column;gap:9px}
+#actions button{width:76px;height:58px;margin:0;padding:6px;text-align:center;border:1px solid #fff;background:#14232bcc;color:white;border-radius:14px;font-size:12px;font-weight:800;touch-action:none}
+#mapbtn{position:fixed;left:14px;top:calc(env(safe-area-inset-top,0px) + 72px);width:auto;padding:8px 12px;border:1px solid #fff;border-radius:9px;background:#14232bcc;color:white;font-weight:700}
+#mapcard{position:fixed;inset:12% 8%;z-index:5;background:#e8f1f4;border:2px solid #14232b;border-radius:12px;padding:18px;display:none;color:#14232b;box-shadow:0 10px 40px #0008}
+#mapcard h2{margin:0 0 8px;font:900 28px Georgia,serif}
+#mapcard button{width:auto;display:inline-block}
+#hint{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);padding:7px 12px;background:#14232bcc;color:#fff;border-radius:20px;font-size:12px;pointer-events:none;white-space:nowrap}
+@media(min-width:700px){#actions button{width:88px;height:46px}#hint{bottom:12px}}
+</style></head><body>
+<div id="hud" hidden><div class="row"><span id="ground"></span><span id="time"></span></div><div id="bar"><div id="fill"></div></div><div class="row"><span id="alt"></span><span id="en"></span></div></div>
+<button id="sprint" hidden style="position:fixed;right:20px;bottom:calc(env(safe-area-inset-bottom,0px) + 80px);width:88px;height:88px;border-radius:50%;text-align:center;touch-action:none;-webkit-touch-callout:none">Sprint</button>
+<button id="quit" hidden style="position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);width:auto;padding:8px 14px">Save and exit</button>
+<button id="mapbtn" hidden>Map / compass</button>
+<div id="actions" hidden><button id="jump">JUMP</button><button id="scramble">SCRAMBLE<br>hold</button><button id="rest">REST<br>hold</button></div>
+<div id="mapcard"><h2>Field map</h2><p id="mapinfo"></p><p>North is up. The summit is at the centre of your route. Use the compass heading to orient yourself.</p><button id="closemap">Back to trail</button></div><div id="hint" hidden>WASD move · Mouse look · Shift sprint · Space jump · E scramble · R rest</div>
+<div id="stick"></div><div id="knob"></div>
+<div id="menu"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const PEAKS='Denali,63.069,-151.0063,6190,6141;Mount Logan,60.5671,-140.4055,5956,5247;Pico de Orizaba,19.0305,-97.2698,5636,4922;Mount Rainier,46.8529,-121.7604,4394,4026;Volcán Tajumulco,15.043,-91.9037,4220,3990;Mount Fairweather,58.9064,-137.5265,4671,3961;Cerro Chirripó,9.4843,-83.4889,3819,3755;Gunnbjørn Fjeld,68.9184,-29.8991,3694,3694;Mount Blackburn,61.7305,-143.4031,4996,3548;Mount Hayes,63.6203,-146.7178,4216,3507;Mount Saint Elias,60.2927,-140.9307,5489,3429;Mount Waddington,51.3737,-125.2636,4019,3289;Mount Marcus Baker,61.4374,-147.7525,4016,3277;Pico Duarte,19.0231,-70.9977,3098,3098;Mount Lucania,61.0215,-140.4661,5260,3080;Mount Whitney,36.5786,-118.292,4421,3072;Popocatépetl,19.0225,-98.6278,5410,3040;Mount Shasta,41.4092,-122.1949,4322,2979;Monarch Mountain,51.8995,-125.876,3555,2925;Shishaldin Volcano,54.7554,-163.9709,2869,2869;Mount Robson,53.1105,-119.1566,3959,2829;Redoubt Volcano,60.4854,-152.7442,3108,2788;Mount Elbert,39.1178,-106.4454,4401,2772;Mount Sir Wilfrid Laurier,52.8015,-119.7315,3516,2728;Nevado de Colima,19.5633,-103.6087,4270,2720;Mount Vancouver,60.3589,-139.698,4812,2712;Mount Sir Sandford,51.6566,-117.8676,3519,2703;Mount Baker,48.7768,-121.8145,3287,2696;Mount Torbert,61.4086,-152.4125,3479,2648;Pic la Selle,18.3602,-71.9767,2674,2644;Barbeau Peak,81.9148,-75.0093,2616,2616;San Jacinto Peak,33.8147,-116.6794,3302,2542;San Gorgonio Mountain,34.0992,-116.8249,3506,2528;Charleston Peak,36.2716,-115.6956,3632,2517;Mount Pavlof,55.4173,-161.8932,2515,2499;Mount Veniaminof,56.2194,-159.2975,2507,2499;Mount Adams,46.2024,-121.4909,3743,2480;Skihist Mountain,50.1878,-121.9032,2968,2458;Mount Hubbard,60.3194,-139.0726,4557,2457;Mount Ratz,57.393,-132.3031,3090,2430;Mount Odin,50.5518,-118.1293,2971,2409;Mount Isto,69.2025,-143.802,2736,2408;Mount Monashee,52.3853,-118.9399,3274,2404;Iliamna Volcano,60.0321,-153.0915,3053,2398;Mount Olympus,47.8013,-123.7108,2432,2389;Mount Columbia,52.1473,-117.4416,3741,2371;Mount Queen Bess,51.2714,-124.5682,3298,2355;Mount Cook,60.1816,-139.9811,4194,2350;Mount Hood,45.3735,-121.6959,3429,2349;Mount Sanford,62.2132,-144.1292,4949,2343;Mount Tom White,60.6518,-143.6972,3411,2329;Mount Cooper,50.1797,-117.1992,3094,2319;Wheeler Peak,38.9858,-114.3139,3982,2307;Ulysses Mountain,57.3464,-124.0928,3024,2294;Glacier Peak,48.1125,-121.1138,3214,2291;Mount Kimball,63.239,-144.6419,3155,2263;Blue Mountain Peak,18.0465,-76.5788,2256,2256;Wedge Mountain,50.133,-122.7933,2892,2249;Otter Mountain,56.0066,-129.6928,2692,2242;Mount Griggs,58.3534,-155.0958,2332,2225;Nevado de Toluca,19.102,-99.7677,4690,2225;Kwatna Peak,52.0706,-126.963,2290,2225;Outlook Peak,79.7397,-91.4061,2210,2210;Mount Foraker,62.9604,-151.3998,5304,2210;Golden Hinde,49.6627,-125.747,2197,2197;White Mountain Peak,37.6341,-118.2557,4344,2193;Mount Crillon,58.6625,-137.1712,3879,2187;Stauning Alper,72.1167,-24.9,2831,2181;Cerro Teotepec,17.4682,-100.1364,3550,2180;Scud Peak,57.2412,-131.1676,2987,2172;Keele Peak,63.4314,-130.3243,2952,2161;Cloud Peak,44.3821,-107.1739,4013,2157;Gannett Peak,43.1842,-109.6542,4209,2157;Razorback Mountain,51.5905,-124.6912,3183,2153;Mount Vsevidof,53.1256,-168.6938,2149,2149;Mount Odin (Baffin Island),66.5468,-65.4289,2143,2143;Cerro el Nacimiento,16.2115,-96.1967,3710,2140;Mount Hesperus,61.8036,-154.1469,2996,2127;Picacho del Diablo,30.9925,-115.3753,3095,2125;Mount Farnham,50.4888,-116.4871,3493,2123;Palup Qaqa,71.3333,-52.8167,2105,2105;Mount Bona,61.3856,-141.7495,5044,2103;Oscar Peak,54.9289,-129.0594,2336,2099;Pic Macaya,18.3822,-74.0243,2347,2087;Montaña de Santa Bárbara,14.9137,-88.1145,2744,2084;Mount Assiniboine,50.8696,-115.6509,3616,2082;Mount Jancowski,56.3372,-129.9817,2729,2079;Cerro Las Minas,14.534,-88.6804,2849,2069;Mount Drum,62.1159,-144.6394,3661,2060;Gladsheim Peak,49.7867,-117.6272,2830,2056;Milne Land High Point,70.8194,-26.5956,2050,2050;Mount Dawson,51.1516,-117.4206,3377,2045;Payers Tinde,73.1333,-26.3667,2320,2045;Beitstad Peak,78.8007,-79.5292,2347,2044;Mount Chiginagak,57.1334,-156.9912,2111,2035;Mount Edith Cavell,52.6672,-118.0569,3363,2033;Alsek Peak,60.0325,-137.5915,2740,2025;Mount Valpy,54.275,-129.0564,2219,2014;Perserajoq,71.4,-51.9667,2259,2009;Mount Cairnes,60.8683,-138.2764,2820,2000;Volcán de Agua,14.4654,-90.7428,3761,1981;Chatsquot Mountain,53.1422,-127.4773,2365,1981;Pico Turquino,19.9898,-76.836,1974,1974;Buckwell Peak,59.4188,-136.7653,2721,1971;Sierra de Minas Viejas,26.1196,-100.5568,2710,1965;Cerro Las Conchas,18.7215,-102.974,2890,1960;Renland High Point,71.3333,-26.3333,2200,1950;Sacajawea Peak,45.245,-117.2929,3000,1949;Mount Priestley,55.2297,-128.8759,2366,1945;Angilaaq Mountain,73.2298,-78.623,1944,1944;Mount Neacola,60.7981,-153.3959,2873,1943;Kings Peak,40.7763,-110.3729,4125,1938;Mount Graham,32.7017,-109.8714,3269,1932;Mount Douglas,58.8598,-153.5353,2149,1920;Devon Ice Cap High Point,75.3429,-82.6186,1920,1920;La Malinche,19.231,-98.0321,4430,1920;Pico La Laguna,23.5392,-109.9542,2090,1920;Mount Goodsir,51.2021,-116.3975,3567,1917;Sharks Teeth Peaks,53.0071,-127.24,2304,1914;Detour Peak,59.8424,-137.5856,2550,1906;Sierra la Madera,27.0345,-102.3922,3030,1905;Pyramiden,70.1195,-53.389,1904,1904;Mount San Antonio,34.2891,-117.6463,3069,1903;Kichatna Spire,62.4231,-152.7231,2739,1900;De Long Peak,60.8299,-145.1335,2464,1900;Cerro la Joya,21.4309,-99.1326,2950,1900;Angelin Bjerg,73.1667,-24.3167,1900,1900;Volcán Irazú,9.9764,-83.8534,3432,1897;Telescope Peak,36.1698,-117.0892,3366,1886;Traill Island High Point,72.7167,-24.0667,1884,1884;Mount Peale,38.4385,-109.2292,3879,1884;Pogromni Volcano,54.5705,-164.6926,1991,1884;Dewey Peak,61.1605,-144.8129,2441,1878;Alto Cuchumatanes,15.5182,-91.5445,3837,1877;Mount Washington,44.2705,-71.3032,1917,1877;Cerro El Potosí,24.8719,-100.2327,3720,1875;Mount Igikpak,67.4129,-154.9656,2523,1867;Silvertip Mountain,49.1633,-121.2161,2596,1866;Snow Tower,58.1724,-133.4009,2003,1866;Seven Sisters Peaks,54.9678,-128.2319,2747,1862;Montañas Peña Blanca,15.4996,-91.9151,3518,1858;Mount Mitchell,35.7649,-82.2651,2037,1857;Mount Saugstad,52.2542,-126.5148,2908,1850;Truuli Peak,59.9129,-150.4348,2015,1848;Victoria Peak,50.0547,-126.1008,2159,1845;Humphreys Peak,35.3464,-111.678,3852,1841;Volcán Acatenango,14.5016,-90.8755,3975,1835;Brian Boru Peak,55.0739,-127.5742,2507,1832;Volcán San Miguel,13.4348,-88.2691,2131,1831;Borah Peak,44.1374,-113.7811,3861,1829;Howson Peak,54.4185,-127.7441,2759,1829;Atna Peak,53.9398,-128.0456,2724,1828;Tsaydaychuz Peak,53.0212,-126.6401,2758,1826;Mount Natazhat,61.5217,-141.103,4095,1824;Parnaqussuit Qavaat,66.4333,-52.9167,1860,1820;Hanagita Peak,61.067,-143.7075,2592,1815;Tanaga Volcano,51.8838,-178.1429,1806,1806;Kootenay Mountain,49.2407,-116.8226,2456,1801;Makushin Volcano,53.8782,-166.9299,1800,1800;Shedin Peak,55.9392,-127.4799,2588,1798;Mount Martha Black,60.6716,-137.6224,2512,1797;Sovereign Mountain,62.1311,-148.6044,2697,1790;Mount Jefferson (Nevada),38.7519,-116.9267,3641,1789;Mount Ellen,38.1089,-110.8136,3513,1787;Isanotski Peaks,54.768,-163.7291,2471,1785;Birkenhead Peak,50.5112,-122.621,2506,1781;Loma Gajo en Medio,18.6292,-71.5108,2279,1779;Deseret Peak,40.4595,-112.6264,3364,1772;Mount Harrison,50.0604,-115.2057,3360,1770;Cerro Tacarcuna,8.1659,-77.2959,1875,1770;Storo High Point,70.8333,-27.4833,1770,1770;Mount Jefferson (Oregon),44.6743,-121.7996,3201,1767;Snehaetten,71.6542,-53.1641,1765,1765;Mount Edziza,57.7156,-130.6345,2793,1763;Isthmus Peak,60.5772,-148.8915,1991,1762;Mount Sir Alexander,53.936,-120.3869,3275,1762;Mount Hector,51.5752,-116.259,3394,1759;Chutine Peak,57.7753,-132.3346,2903,1758;Volcán Atitlán,14.5834,-91.1864,3537,1754;Frosty Peak,55.0672,-162.8351,1769,1754;Whitehorn Mountain,53.137,-119.2667,3399,1747;Pilot Peak,41.0211,-114.0774,3268,1747;Mount Chown,53.3971,-119.4173,3316,1746;Peak 08-46,80.137,-76.7763,2181,1745;Crazy Peak,46.0181,-110.2768,3418,1743;Great Sitkin Volcano,52.0763,-176.1108,1740,1740;Thudaka Peak,57.9272,-126.8485,2748,1739;Azimuthbjerg,63.4552,-41.8508,1738,1738;Svedenborg Bjerg,72.9436,-24.3412,1730,1730;Mount Cleveland (Alaska),52.823,-169.9465,1730,1730;Qiajivik Mountain,72.1809,-75.909,1905,1729;Unuk Peak,56.3764,-130.1933,2595,1725;McDonald Peak,47.3826,-113.9191,2994,1722;Cond Peak,49.7462,-117.1419,2801,1720;Appaalik,70.9474,-51.9918,1711,1711;Mount Wrangell,62.0059,-144.0187,4317,1711;Pico Bonito,15.5575,-86.8756,2450,1710;Sittakanay Peak,58.4786,-133.3623,2415,1710;South Sister,44.1035,-121.7693,3159,1705;Devils Paw,58.7289,-133.8402,2593,1703;Montaña San Ildefonso,15.5167,-88.2333,2242,1702;Pukeashun Mountain,51.2046,-119.2353,2301,1696;Mount Seattle,60.068,-139.1893,3155,1695;Morton Peak,50.7653,-118.843,2250,1695;Thunder Mountain,52.5531,-126.3698,2664,1694;Hahn Land High Point,80.4333,-19.8333,1744,1694;Sierra Blanca Peak,33.3743,-105.8087,3652,1693;Pikes Peak,38.8405,-105.0442,4302,1686;Mount Perseus,52.3541,-120.5327,2553,1683;Mount Russell,62.7984,-151.8845,3557,1682;Overseer Mountain,50.5288,-123.3809,2749,1679;Farquhar Peak,52.3216,-127.3065,1679,1679;Mount Nebo,39.8219,-111.7603,3637,1679;Mount Archibald,60.7842,-137.8736,2588,1678;Talchako Mountain,52.0919,-126.0159,3037,1676;Whiting Peak,58.1389,-132.9346,2524,1669;Faisal Peak,56.8857,-130.5798,2239,1669;Nuussuaq High Point,70.6966,-52.9728,2144,1669;North Pinnacle,50.1953,-118.229,2573,1667;Volcán Tancítaro,19.4166,-102.3198,3840,1665;Volcán San Cristóbal,12.7026,-87.0057,1745,1665;Mount Nirvana,61.8752,-127.6807,2773,1663;Mount Thomlinson,55.5439,-127.4864,2451,1661;Sillem Peak,71.0018,-71.8531,1660,1660;Lehua Mountain,56.491,-130.771,2469,1659;Mount Lester Jones,58.7174,-133.2306,2408,1658;Hardersbjerg,73.4333,-22.8333,1679,1658;Snowshoe Peak,48.2231,-115.689,2665,1658;Cerro El Centinela,25.1359,-103.2304,3122,1657;Jeanette Peak,52.6357,-118.6166,3089,1657;Mount Porsild,60.084,-136.0154,2545,1655;Sharktooth Mountain,58.5876,-127.9625,2668,1653;Picacho San Onofre,23.8007,-99.8464,3550,1650;El Aguacate Oeste,16.5812,-95.8035,2830,1650;Ukpik Peak,70.6882,-71.3232,1809,1650;North Schell Peak,39.4132,-114.5997,3626,1650;Hayford Peak,36.6577,-115.2008,3025,1650;Mount Forbes,51.86,-116.9316,3617,1649;Mount Foresta,60.1912,-139.4323,3368,1646;Star Peak,40.5224,-118.1708,2999,1646;Upper Saddle Mountain,50.1726,-117.9,2330,1645;Baranof Island High Point,57.0151,-134.9882,1643,1643;Diamond Peak,44.1414,-113.0827,3719,1642;Flat Top Mountain,40.3724,-112.1888,3238,1641;Hubris Peak,56.5518,-130.9733,2445,1640;Tupeq Mountain,66.5737,-65.0717,2020,1638;Bearhole Peak,60.9283,-142.5237,2596,1636;Mount Steller,60.5199,-143.0932,3205,1635;Klosterbjerge,72.25,-25.95,2410,1635;Qingagssat Qaqit,60.5654,-44.6949,1782,1632;Mount Stuart,47.4751,-120.9024,2871,1632;Mount Judge Howay,49.5072,-122.3218,2262,1627;Volcán Las Tres Vírgenes,27.47,-112.5919,1951,1626;Ejnar Mikkelsen Fjeld,68.8957,-28.6279,3325,1625;Blanca Peak,37.5775,-105.4856,4374,1623;Sierra de Santa Martha,18.3455,-94.8576,1690,1620;Mount Pattullo,56.2339,-129.6576,2727,1617;Touak Peak,66.1519,-63.4918,1840,1617;Mount Miller,60.4605,-142.3012,3277,1615;Agssaussat,65.8833,-52.1167,2140,1615;Mount Tatlow,51.3843,-123.8641,3063,1613;Kloftbjerge,71.3333,-25.75,2163,1613;Carlisle Volcano,52.8913,-170.058,1610,1610;Salliaruseq High Point,64.3913,-51.1134,1610,1610;Mount Timpanogos,40.3908,-111.6459,3582,1609;Hudson Bay Mountain,54.8116,-127.3396,2589,1609;Corsan Peak,51.0175,-126.4058,1934,1609;Mount Fryatt,52.5503,-117.9104,3361,1608;Bashful Peak,61.3076,-148.8697,2440,1608;Basement Peak,59.3551,-137.1614,2706,1606;Ibapah Peak,39.8282,-113.92,3686,1605;Kisimngiuqtuq Peak,70.7993,-71.6502,1905,1605;Clavering Island High Point,74.3667,-21.1833,1604,1604;Monmouth Mountain,50.9924,-123.79,3182,1602;Volcán de Santa Ana,13.8557,-89.6288,2362,1602;Mount Ovington,54.1433,-120.574,2949,1600;Mount Cleveland (Montana),48.9249,-113.8482,3194,1599;She Devil,45.324,-116.5406,2873,1597;Tetlin Peak,62.6215,-143.1084,2550,1597;Schweizerland High Point,66.1203,-37.442,1671,1596;Arc Dome,38.8327,-117.3531,3590,1595;Lassen Peak,40.4882,-121.505,3189,1594;Mount Addenbroke,50.2316,-124.6861,1591,1591;Cerro las Capillas,19.5552,-104.1472,2890,1590;Estero Peak,50.462,-125.186,1664,1589;Margaretatopp,73.3667,-26.3,2360,1585;Paatuut,70.2966,-52.7017,2010,1585;Agdleruussakasit,60.1364,-44.5293,1763,1585;Mount Deborah,63.6377,-147.2384,3761,1582;Mont Forel,66.9354,-36.7873,3391,1581;Necons Peak,61.1125,-153.469,2541,1581;Cerro Zempoaltépetl,17.1324,-96.0125,3420,1580;Mount Seton,50.6237,-122.26,2855,1580;Volcán Concepción,11.538,-85.6226,1610,1579;Abercrombie Mountain,48.9284,-117.46,2229,1578;Pico Pijol,15.1833,-87.5667,2320,1578;Mount Lemmon,32.443,-110.7885,2792,1578;Blaskbjerg,73.3,-24.0333,1600,1575;Kaza Mountain,53.0711,-121.0089,2543,1573;Gareloi Volcano,51.788,-178.794,1573,1573;Mount Cronin,54.9301,-126.8638,2396,1571;Rugged Mountain,50.0252,-126.6778,1861,1571;Chiricahua Peak,31.8456,-109.291,2976,1569;Stony Peak,61.495,-153.6224,2587,1566;McBeth-Inugsuin Peak,69.6524,-69.3059,1721,1564;Mount Eddy,41.3196,-122.479,2755,1562;Volcán de San Vicente,13.5965,-88.8376,2182,1562;Kispiox Mountain,55.3985,-127.9435,2096,1561;Iztaccíhuatl,19.1802,-98.6415,5230,1560;Mount Sylvia,58.082,-124.4688,2940,1559;Eglinton-Sam Ford Peak,70.58,-70.7283,1562,1559;Mount Wotzke,52.7131,-120.6507,2597,1556;Mount Macdonald,64.7256,-132.7781,2760,1555;Kinaussak,64.45,-50.5167,1630,1555;Mount Crysdale,55.9383,-123.421,2429,1554;Vile Peak,56.2711,-128.3401,2189,1551;Gaaseland High Point,70.2,-27.6667,2100,1550;Mount Augusta,60.3074,-140.4584,4289,1549;Dalton Peak,60.4767,-137.1728,2329,1549;Sangmissoq High Point,60.0502,-43.9164,1549,1549;Favres Bjerg,73.95,-23.2,2000,1546;Copper Peak,61.3297,-144.9599,2108,1544;Mount Bear,61.2834,-141.1433,4520,1540;Johnstrup Bjerge,73.0,-25.5333,2000,1540;Berzelius Bjerg,72.4667,-25.0667,1810,1535;Korovin Volcano,52.3816,-174.1653,1533,1533;Whitecap Mountain,50.7162,-122.5085,2918,1533;Dunn Peak,51.4372,-119.9546,2636,1531;Mount Temple,51.3511,-116.2063,3540,1530;Mount Ida,54.058,-120.3268,3200,1530;Volcán de Tequila,20.7872,-103.8468,2930,1530;Cerro El Pital,14.3844,-89.1292,2730,1530;Mount Monkley,54.8914,-129.6477,1967,1529;Volcán Miravalles,10.7469,-85.1505,2028,1528;Miller Peak,31.3928,-110.293,2886,1527;The Horn,52.319,-126.2363,2907,1527;Pass Mountain,64.514,-133.6254,2515,1524;Mount Tod,50.9166,-119.9407,2155,1523;Grey Hunter Peak,63.1357,-135.6359,2214,1519;Gataga Peak,58.0697,-125.701,2533,1515;Ambition Mountain,57.3949,-131.4851,2953,1513;Loma Alto de la Bandera,18.8126,-70.6268,2842,1512;Cerro Atravesado,16.7652,-94.4514,2310,1510;Sierra del Fraile,25.8645,-100.6095,2310,1510;Angna Mountain,66.5595,-62.0273,1710,1510;Hkusam Mountain,50.3349,-125.8407,1645,1508;Montaña los Comayagua,14.5,-87.5,2407,1507;Mount Joffre,50.5285,-115.2069,3433,1505;Sierra de Agalta High Point,14.9576,-85.9165,2335,1505;Kitlope Peak,53.0381,-127.6414,1950,1505;Robertson Peak,49.646,-122.2502,2252,1502;Mount Van der Est,50.5565,-125.2832,1801,1502;Grand Teton,43.7412,-110.8024,4199,1995;Matterhorn,45.9763,7.6586,4478;Half Dome,37.746,-119.5332,2694;Mount Fuji,35.3606,138.7274,3776,3776'.split(';').map(r=>{const[n,lat,lon,h,pr]=r.split(',');return{n,lat:+lat,lon:+lon,h:+h,pr:+pr||0}});
+// label, speed, energy, colour
+const T={trail:['Trail',1.2,.15,0xc29a63],grass:['Meadow',1,.2,0x86ab4f],forest:['Forest',.65,.27,0x3d7048],brush:['Thick brush',.4,.45,0x5d6b2a],mud:['Bog',.35,.4,0x6b5136],scree:['Loose scree',.55,.4,0xa49c90],boulder:['Boulder field',.45,.35,0x80848c],rock:['Steep rock',.35,.55,0x6f625c],snow:['Deep snow',.5,.42,0xf2f7fb],ice:['Glacier ice',.7,.45,0xa9dbe8],water:['Creek',.3,.5,0x3d86b8],cliff:['Too steep',.35,.55,0x2f282d]};
+const CH=64,N=4;let MAX=1.15,dem=null,busy=false,curPk=null;
+let save={bonus:0,best:{},run:null};
+try{Object.assign(save,JSON.parse(localStorage.getItem('pbreal')||'{}'))}catch(e){}
+const store=()=>{try{localStorage.setItem('pbreal',JSON.stringify(save))}catch(e){}};
+let sprint=false,scramble=false,resting=false,jumpUntil=0,ghost,dead=null,peak,run=null,yaw=0,pitch=.08,phase=0,fall=null,vel=[0,0],push=[0,0],hop=0,msg='',msgT=0,stride=0;
+const keys={};
+const logG=new THREE.CylinderGeometry(.55,.65,9,10);logG.rotateZ(Math.PI/2);
+function noise(x,z,s){const f=(a,b)=>{const v=Math.sin(a*127.1+b*311.7+s*74.7)*43758.5;return v-Math.floor(v)};
+const i=Math.floor(x),j=Math.floor(z);let u=x-i,v=z-j;u=u*u*(3-2*u);v=v*v*(3-2*v);
+return (f(i,j)*(1-u)+f(i+1,j)*u)*(1-v)+(f(i,j+1)*(1-u)+f(i+1,j+1)*u)*v}
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const sm=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+function sample(x,z){const u=Math.max(0,Math.min(766,dem.x+x/dem.mpp)),v=Math.max(0,Math.min(766,dem.y+z/dem.mpp)),i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,d=dem.d,k=j*768+i;
+return (d[k]*(1-a)+d[k+1]*a)*(1-b)+(d[k+768]*(1-a)+d[k+769]*a)*b-dem.base}
+function height(x,z){return sample(x,z)+(noise(x/11,z/11,peak.s)-.5)*3.5+noise(x/27,z/27,peak.s+1)*3}
+const steep=(x,z)=>Math.hypot(height(x+2,z)-height(x-2,z),height(x,z+2)-height(x,z-2))/4;
+function kind(x,z){const sl=steep(x,z),s=peak.s;
+if(sl>MAX)return'cliff';if(sample(x,z)+dem.base<=0)return'water';if(sl>.85)return'rock';
+const e=height(x,z)+dem.base+(noise(x/60,z/60,9)-.5)*200,snow=5000-Math.max(0,Math.abs(peak.lat)-25)*90,n=noise(x/55,z/55,s+4),b=noise(x/30,z/30,s+6);
+if(e>snow)return n>.62?'ice':'snow';
+if(e>snow-900)return b>.65?'boulder':n>.5?'scree':'rock';
+if(n>.6)return b>.55?'brush':'forest';return b>.72?'boulder':'grass'}
+const ren=new THREE.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.autoClear=false;document.body.prepend(ren.domElement);
+const cam=new THREE.PerspectiveCamera(65,1,1,40000);
+const size=()=>{ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};
+addEventListener('resize',size);size();
+const lam=o=>new THREE.MeshLambertMaterial(Object.assign({flatShading:true},o));
+const ground=lam({vertexColors:true}),rockM=lam({color:0x7b7f87});
+// several coloured shapes joined into one, so each plant is a single instance
+function merge(parts){const pos=[],col=[];for(const[geo,hex,x,y,z,tilt]of parts){const g=geo.index?geo.toNonIndexed():geo;g.rotateZ(tilt||0);g.translate(x,y,z);const a=g.attributes.position,c=new THREE.Color(hex);for(let i=0;i<a.count;i++){pos.push(a.getX(i),a.getY(i),a.getZ(i));col.push(c.r,c.g,c.b)}}
+const m=new THREE.BufferGeometry();m.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));m.setAttribute('color',new THREE.Float32BufferAttribute(col,3));m.computeVertexNormals();return m}
+const cone=(r,h,n)=>new THREE.ConeGeometry(r,h,n,1,true),plant=lam({vertexColors:true,side:THREE.DoubleSide});
+const treeG=merge([[new THREE.CylinderGeometry(.22,.38,2,5,1,true),0x5b4030,0,-2,0],[cone(1.9,2.8,7),0x1f4d35,0,-.5,0],[cone(1.5,2.5,7),0x2a5f3d,0,.8,0],[cone(1,2.2,7),0x376f49,0,2,0]]);
+const tuftG=merge([[cone(.09,.8,3),0x6f9a3a,0,.4,0],[cone(.08,.65,3),0x8bb04a,.18,.3,.05,-.35],[cone(.08,.6,3),0x7fa443,-.17,.28,-.08,.4]]);
+const flowerG=merge([[cone(.04,.55,3),0x5f8a35,0,.27,0],[new THREE.OctahedronGeometry(.13),0xf6d443,0,.6,0]]);
+const rockG=new THREE.IcosahedronGeometry(1,1);{const a=rockG.attributes.position;for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i),z=a.getZ(i),k=.7+noise(x*3.1+y*7.7,z*5.3,2)*.6;a.setXYZ(i,x*k,y*k*.8,z*k)}rockG.computeVertexNormals()}
+const box=(w,h,d,c,x,y,z,p)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),lam({color:c}));m.position.set(x,y,z);p.add(m);return m};
+function lights(sc){sc.add(new THREE.HemisphereLight(0xffffff,0x556655,.75));const l=new THREE.DirectionalLight(0xfff1d0,.6);l.position.set(1,1,.4);sc.add(l)}
+const crevM=[0x8fd0e8,0x0b1a2a].map(c=>new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2}));
+let near,far,chunks,man,legs,arms,birds;
+function mesh(x0,z0,w,n){const g=new THREE.PlaneGeometry(w,w,n,n).toNonIndexed();g.rotateX(-Math.PI/2);g.translate(x0+w/2,0,z0+w/2);
+const p=g.attributes.position,col=[];
+for(let i=0;i<p.count;i++)p.setY(i,height(p.getX(i),p.getZ(i)));
+for(let i=0;i<p.count;i+=3){let x=0,z=0;for(let k=0;k<3;k++){x+=p.getX(i+k)/3;z+=p.getZ(i+k)/3}
+const c=new THREE.Color(T[kind(x,z)][3]).multiplyScalar(.87+noise(x*.7,z*.7,3)*.18+noise(x/9,z/9,4)*.1);for(let k=0;k<3;k++)col.push(c.r,c.g,c.b)}
+g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();return new THREE.Mesh(g,ground)}
+function chunk(i,j){const g=new THREE.Group();g.add(mesh(i*CH,j*CH,CH,28));
+const o=new THREE.Object3D(),trees=new THREE.InstancedMesh(treeG,plant,64),rocks=new THREE.InstancedMesh(rockG,rockM,64);let t=0,r=0;
+for(let k=0;k<64;k++){const x=(i+((k%8)+noise(i*3+k,j,1))/8)*CH,z=(j+(Math.floor(k/8)+noise(i,j*3+k,2))/8)*CH,type=kind(x,z);
+o.position.set(x,height(x,z),z);o.rotation.y=k;
+if(type==='forest'||type==='brush'){o.scale.setScalar(type==='brush'?.35:1);o.position.y+=3*o.scale.y;o.updateMatrix();trees.setMatrixAt(t++,o.matrix)}
+else if(type==='boulder'||(type==='scree'&&k%4==0)){o.scale.setScalar(type==='scree'?.5:1.3);o.updateMatrix();rocks.setMatrixAt(r++,o.matrix)}}
+const obs=g.userData.obs=[],key=i+','+j,rnd=n=>noise(i*7+n*31,j*11+n*17,peak.s);
+const spot=n=>{const x=(i+rnd(n))*CH,z=(j+rnd(n+1))*CH;return[x,z,kind(x,z),height(x,z)]};
+const add=(geo,col,x,y,z)=>{const m=new THREE.Mesh(geo,lam({color:col}));m.position.set(x,y,z);g.add(m);return m};
+for(let n=0;n<7;n++){const[x,z,ty,y]=spot(n*4+1),a=rnd(n*4+3)*6.3;
+if(ty==='forest'||ty==='brush'){const hx=Math.cos(a)*4.5,hz=-Math.sin(a)*4.5,m=add(logG,0x6b4a2e,x,y+.5,z);m.rotation.order='YZX';m.rotation.set(0,a,Math.atan2(height(x+hx,z+hz)-height(x-hx,z-hz),9));obs.push([x,z,hx,hz,1])}
+else if(n<3&&['boulder','scree','grass','snow'].includes(ty)&&Math.hypot(x,z)>25){const r=2+rnd(n+50)*2.5;add(rockG,0x5d6168,x,y+r*.4,z).scale.setScalar(r);obs.push([x,z,0,0,r+.3])}}
+const[bx,bz,bt,by]=spot(90),alt=by/peak.H;
+if(bt!=='cliff'&&bt!=='water'&&Math.hypot(bx,bz)>300&&rnd(95)<peak.p*(alt>.45?.6:1)&&!(run.ate||[]).includes(key)){const b=g.userData.bush=new THREE.Group();b.position.set(bx,by+.7,bz);g.add(b);
+box(1.6,1.3,1.6,0x2e7d32,0,0,0,b);for(let k=0;k<9;k++)box(.3,.3,.3,0xd81b60,((k%3)-1)*.6,k<3?.75:(k%2)*.4-.2,k<3?0:(k<6?.85:-.85),b)}
+const tufts=new THREE.InstancedMesh(tuftG,plant,300),blooms=new THREE.InstancedMesh(flowerG,plant,60),pebbles=new THREE.InstancedMesh(rockG,rockM,300);let a=0,f=0,b=0;
+for(let k=0;k<300;k++){const x=(i+noise(i*13+k*7,j*5+k*3,11))*CH,z=(j+noise(i*3+k*5,j*17+k*11,12))*CH,ty=kind(x,z),v=noise(k*9+i,k*4+j,13);
+o.position.set(x,height(x,z),z);o.rotation.set(0,v*6.3,0);
+if(ty==='grass'||ty==='brush'||ty==='forest'){o.scale.setScalar(.6+v);o.updateMatrix();if(ty==='grass'&&k%7===0&&f<60)blooms.setMatrixAt(f++,o.matrix);else tufts.setMatrixAt(a++,o.matrix)}
+else if(ty==='scree'||ty==='rock'||ty==='boulder'){o.scale.setScalar(.12+v*v*.55);o.updateMatrix();pebbles.setMatrixAt(b++,o.matrix)}}
+tufts.count=a;blooms.count=f;pebbles.count=b;g.userData.small=[tufts,blooms,pebbles];for(const m of g.userData.small){m.frustumCulled=false;g.add(m)}
+trees.count=t;rocks.count=r;trees.frustumCulled=rocks.frustumCulled=false;g.add(trees,rocks);
+// crevasses run across the slope on snow and glacier ice
+const cr=g.userData.cr=[];
+for(let n=0;n<6;n++){const x=(i+noise(i*9+n*23,j*13+n*7,31))*CH,z=(j+noise(i*11+n*5,j*7+n*29,32))*CH,t=kind(x,z);
+if((t!=='snow'&&t!=='ice')||steep(x,z)>.75||Math.hypot(x,z)<30||Math.hypot(x-run.sx,z-run.sz)<20)continue;
+const gx=height(x+3,z)-height(x-3,z),gz=height(x,z+3)-height(x,z-3),l=Math.hypot(gx,gz)||1,half=5+noise(n,i+j,33)*7,hx=-gz/l*half,hz=gx/l*half,w=.9+noise(n,i-j,34)*1.1;
+cr.push([x,z,hx,hz,w]);
+[[2,.25],[1.1,.45]].forEach(([wide,lift],m)=>{const P=[],edge=k=>{const u=k/6-1,ww=w*wide*Math.sqrt(1-u*u*.85),px=x+hx*u,pz=z+hz*u,ox=-hz/half*ww,oz=hx/half*ww;return[[px+ox,height(px+ox,pz+oz)+lift,pz+oz],[px-ox,height(px-ox,pz-oz)+lift,pz-oz]]};
+for(let k=0;k<12;k++){const[a,b]=edge(k),[c,d]=edge(k+1);P.push(...a,...c,...b,...b,...c,...d)}
+const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(P,3));const mesh2=new THREE.Mesh(geo,crevM[m]);mesh2.userData.own=true;g.add(mesh2)})}
+return g}
+function stream(limit){const ci=Math.floor(run.x/CH),cj=Math.floor(run.z/CH);
+for(const[k,g]of chunks){const[i,j]=k.split(',');if(Math.abs(i-ci)>N||Math.abs(j-cj)>N){near.remove(g);g.children[0].geometry.dispose();g.children.forEach(m=>{if(m.isInstancedMesh)m.dispose();if(m.userData.own)m.geometry.dispose()});chunks.delete(k)}}
+for(let r=0;r<=N;r++)for(let i=ci-r;i<=ci+r;i++)for(let j=cj-r;j<=cj+r;j++){const k=i+','+j;if(chunks.has(k))continue;const g=chunk(i,j);chunks.set(k,g);near.add(g);if(--limit<=0)return}}
+function build(){const sky=new THREE.Color(0x9cc3d9);chunks=new Map();near=new THREE.Scene();far=new THREE.Scene();
+const cv=document.createElement('canvas');cv.width=2;cv.height=256;const cx=cv.getContext('2d'),gr=cx.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#3f78b5');gr.addColorStop(.55,'#9cc3d9');gr.addColorStop(1,'#dbe8ea');cx.fillStyle=gr;cx.fillRect(0,0,2,256);far.background=new THREE.CanvasTexture(cv);
+const puff=new THREE.IcosahedronGeometry(1,1),white=new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x777777,flatShading:true,fog:false});
+for(let c=0;c<22;c++){const x=(noise(c*5,1,21)-.5)*peak.R*7,z=(noise(c*7,2,22)-.5)*peak.R*7,y=peak.H+250+noise(c,3,23)*500;for(let k=0;k<4;k++){const m=new THREE.Mesh(puff,white);m.position.set(x+k*55-80,y+(k%2)*18,z+(k%3)*25);m.scale.set(70-k*6,28+(k%2)*14,50);far.add(m)}}
+const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute([0,0,-.25,1.4,0,.1,0,0,.3],3));const ink=new THREE.MeshBasicMaterial({color:0x1b2630,side:THREE.DoubleSide});
+birds=Array.from({length:7},()=>{const b=new THREE.Group();for(const d of[1,-1]){const w=new THREE.Mesh(wg,ink);w.scale.x=d;b.add(w)}near.add(b);return b});
+near.fog=new THREE.Fog(sky,140,285);far.fog=new THREE.Fog(sky,300,peak.R*3);lights(near);lights(far);
+far.add(mesh(-peak.R*1.3,-peak.R*1.3,peak.R*2.6,150));
+box(peak.R*.006,peak.R*.03,peak.R*.006,0xe8432e,0,peak.H+peak.R*.015,0,far);
+box(.4,9,.4,0x14232b,0,peak.H+6,0,near);box(3.5,2,.2,0xe8432e,1.9,peak.H+9,0,near);
+man=new THREE.Group();
+box(.9,1.1,.5,0xe8432e,0,1.55,0,man);box(.55,.55,.55,0xe0ac86,0,2.4,0,man);box(.7,.9,.45,0x2b4a7a,0,1.6,.45,man);
+legs=[-.22,.22].map(x=>{const l=new THREE.Group();l.position.set(x,1,0);box(.32,1,.34,0x2a2a32,0,-.5,0,l);man.add(l);return l});box(.7,.16,.7,0x3b2f2a,0,2.74,0,man);box(.45,.2,.45,0x3b2f2a,0,2.9,0,man);
+arms=[-.6,.6].map(x=>{const a=new THREE.Group();a.position.set(x,2.05,0);box(.22,.8,.26,0xc33a29,0,-.4,0,a);box(.2,.2,.22,0xe0ac86,0,-.9,0,a);man.add(a);return a});near.add(man);ghost=new THREE.Group();const gm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,depthWrite:false});[[.9,1.1,.5,1.55],[.55,.55,.55,2.4],[.7,1,.35,.5]].forEach(([w,h,d,y])=>box(w,h,d,0,0,y,0,ghost).material=gm);near.add(ghost)}
+const fmt=s=>{const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(Math.floor(s%60)).padStart(2,'0')};
+async function load(pk){const pr=pk.pr||(PEAKS.find(k=>k.n===pk.n)||{}).pr||0;RING=Math.round((1000+Math.max(0,pr-1500)*.43)/50)*50;G=(RING+800)/M;
+const f=pk.lat*Math.PI/180,Z=Math.min(13,Math.floor(Math.log2(40075016*Math.cos(f)/(RING+900)))),n=2**Z,fx=(pk.lon+180)/360*n*256,fy=(1-Math.log(Math.tan(f)+1/Math.cos(f))/Math.PI)/2*n*256,tx=Math.floor(fx/256)-1,ty=Math.floor(fy/256)-1;
+const cv=document.createElement('canvas');cv.width=cv.height=768;const g=cv.getContext('2d',{willReadFrequently:true}),jobs=[];
+for(let i=0;i<3;i++)for(let j=0;j<3;j++)jobs.push(new Promise((ok,no)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>{g.drawImage(im,i*256,j*256);ok()};im.onerror=no;im.src=`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${Z}/${(tx+i+n)%n}/${ty+j}.png`}));
+await Promise.all(jobs);const p=g.getImageData(0,0,768,768).data,d=new Float32Array(768*768);let low=1e9;
+for(let i=0;i<d.length;i++){d[i]=p[i*4]*256+p[i*4+1]+p[i*4+2]/256-32768;low=Math.min(low,d[i])}
+dem={d,x:fx-tx*256,y:fy-ty*256,mpp:156543.03392*Math.cos(f)/n,base:Math.floor(low)};
+// move the origin to the highest point near the given spot
+let bx=0,bz=0,bh=-1e9;const sr=PEAKS.some(k=>k.lat===pk.lat&&k.lon===pk.lon)?250:0;for(let x=-sr;x<=sr;x+=10)for(let z=-sr;z<=sr;z+=10){const h=sample(x,z);if(h>bh){bh=h;bx=x;bz=z}}
+dem.x+=bx/dem.mpp;dem.y+=bz/dem.mpp;const top=Math.round(bh+dem.base);
+peak={n:pk.n,lat:pk.lat,s:Math.abs(Math.round(pk.lat*7+pk.lon))%97,R:RING+800,h:top,base:dem.base,p:.5*1000/RING,r:top<2000?1:top<4000?2:3};peak.H=height(0,0);route()}
+// flood out from the summit to find every spot with a climbable way up
+let G=10,RING=1000,area=null;const M=180,W=M*2+1;
+function route(){const hs=new Float32Array(W*W),st=new Float32Array(W*W);
+for(let j=0;j<W;j++)for(let i=0;i<W;i++){const x=(i-M)*G,z=(j-M)*G,k=j*W+i;hs[k]=height(x,z);st[k]=steep(x,z)}
+for(const lim of[1.15,1.45,1.8,2.5,4]){const cost=new Float32Array(W*W).fill(-1),c=M*W+M,q=[c];cost[c]=0;let best=1e9;
+for(let h=0;h<q.length;h++){const k=q[h],i=k%W,j=(k-i)/W,d=Math.hypot(i-M,j-M)*G;
+if(d>=RING&&d<RING+Math.max(100,G*3))best=Math.min(best,cost[k]);
+for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const u=i+a,v=j+b,m=v*W+u;if(u<0||v<0||u>=W||v>=W||cost[m]>=0||st[m]>lim)continue;const l=Math.hypot(a,b)*G;cost[m]=cost[k]+l*.4*(1+1.2*Math.max(0,hs[k]-hs[m])/l);q.push(m)}}
+if(best===1e9)continue;MAX=lim;peak.k=75/best;area={hs,cost};return}
+throw new Error('no route')}
+function pickStart(){const el=$('menu');el.innerHTML=`<h1>${''}</h1><p>Tap to choose your start, outside the ${(RING/1000).toFixed(1)} km circle. North is up. Faded ground has no way to the summit. Starting farther out costs more energy.</p><canvas id="map" width="${W}" height="${W}" style="width:100%;max-width:560px;display:block"></canvas><p id="info">No start chosen.</p>`;
+el.querySelector('h1').textContent=peak.n;
+const cv=$('map'),g=cv.getContext('2d'),img=g.createImageData(W,W),{hs,cost}=area;
+for(let j=0;j<W;j++)for(let i=0;i<W;i++){const k=j*W+i,c=T[kind((i-M)*G,(j-M)*G)][3],shade=Math.max(.45,Math.min(1.35,1+(hs[k]-hs[Math.max(0,k-W-1)])/25))*(cost[k]<0?.5:1);
+img.data.set([(c>>16)*shade,(c>>8&255)*shade,(c&255)*shade,255],k*4)}
+const dot=(i,j,r,col)=>{g.fillStyle=col;g.beginPath();g.arc(i,j,r,0,7);g.fill()};
+let spot=null;const draw=()=>{g.putImageData(img,0,0);g.strokeStyle='#e8432e';g.lineWidth=2;g.beginPath();g.arc(M,M,RING/G,0,7);g.stroke();dot(M,M,5,'#e8432e');if(spot){dot(spot[0],spot[1],7,'#fff');dot(spot[0],spot[1],4,'#14232b')}};draw();
+const add=(text,fn)=>{const b=document.createElement('button');b.textContent=text;b.onclick=fn;el.append(b);return b};
+const go=add('Start climbing',()=>{if(spot)begin({x:(spot[0]-M)*G,z:(spot[1]-M)*G})});go.disabled=true;go.style.opacity=.4;
+add('Back to mountains',()=>menu());
+cv.onclick=e=>{const r=cv.getBoundingClientRect(),i=Math.floor((e.clientX-r.left)/r.width*W),j=Math.floor((e.clientY-r.top)/r.height*W);
+let found=null,near=6;for(let a=-5;a<=5;a++)for(let b=-5;b<=5;b++){const u=i+a,v=j+b,d=Math.hypot(a,b);if(u>=0&&v>=0&&u<W&&v<W&&d<near&&area.cost[v*W+u]>=0&&Math.hypot(u-M,v-M)*G>=RING){near=d;found=[u,v]}}
+spot=found;go.disabled=!found;go.style.opacity=found?1:.4;draw();
+$('info').textContent=found?`${Math.round(Math.hypot(found[0]-M,found[1]-M)*G)} m from the summit, at ${Math.round(hs[found[1]*W+found[0]]+peak.base)} m elevation.`:'You can’t start there. Pick a bright spot outside the circle.'}}
+// ---- globe ----
+const gv={cv:document.createElement('canvas'),rx:.85,ry:.52,dist:3,sel:null,marks:[],pts:new Map()};
+gv.cv.style.cssText='display:block;margin:0 auto;touch-action:none';
+gv.ren=new THREE.WebGLRenderer({canvas:gv.cv,antialias:true,alpha:true});gv.ren.setPixelRatio(Math.min(devicePixelRatio,2));
+gv.sc=new THREE.Scene();gv.cam=new THREE.PerspectiveCamera(40,1,.01,20);gv.ball=new THREE.Group();gv.sc.add(gv.ball);
+const gmat=new THREE.MeshBasicMaterial({color:0x2f6a99});gv.ball.add(new THREE.Mesh(new THREE.SphereGeometry(1,96,64),gmat));
+const onBall=(lat,lon,r)=>{const a=(lon+180)*Math.PI/180,b=(90-lat)*Math.PI/180;return new THREE.Vector3(-Math.cos(a)*Math.sin(b),Math.cos(b),Math.sin(a)*Math.sin(b)).multiplyScalar(r)};
+const dotG=new THREE.SphereGeometry(.009,10,8);
+// paint the Earth from the same elevation tiles the mountains use
+(async()=>{const cv=document.createElement('canvas');cv.width=cv.height=1024;const g=cv.getContext('2d',{willReadFrequently:true}),jobs=[];
+for(let i=0;i<4;i++)for(let j=0;j<4;j++)jobs.push(new Promise((ok,no)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>{g.drawImage(im,i*256,j*256);ok()};im.onerror=no;im.src=`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/2/${i}/${j}.png`}));
+await Promise.all(jobs);const src=g.getImageData(0,0,1024,1024).data,out=document.createElement('canvas');out.width=1024;out.height=512;const o=out.getContext('2d'),img=o.createImageData(1024,512);
+for(let j=0;j<512;j++){const lat=90-(j+.5)/512*180,f=Math.max(-85,Math.min(85,lat))*Math.PI/180,row=Math.min(1023,Math.floor((1-Math.log(Math.tan(f)+1/Math.cos(f))/Math.PI)*512));let prev=0;
+for(let i=0;i<1024;i++){const k=(row*1024+i)*4,e=src[k]*256+src[k+1]+src[k+2]/256-32768,sh=1+Math.max(-.25,Math.min(.25,(e-prev)/2500));prev=e;
+const c=e<=0?[30+Math.max(0,60+e/90),75+Math.max(0,50+e/120),140]:Math.abs(lat)>68?[222,230,234]:e<500?[88,138,78]:e<1300?[142,150,92]:e<2400?[160,128,90]:e<3500?[138,112,100]:[240,244,246];
+img.data.set([c[0]*sh,c[1]*sh,c[2]*sh,255],(j*1024+i)*4)}}
+o.putImageData(img,0,0);gmat.map=new THREE.CanvasTexture(out);gmat.color.set(0xffffff);gmat.needsUpdate=true})().catch(()=>{});
+function marks(){gv.marks.forEach(m=>gv.ball.remove(m));gv.marks=PEAKS.concat(save.custom||[]).map(k=>{const m=new THREE.Mesh(dotG,new THREE.MeshBasicMaterial({color:k===gv.sel?0xffe14d:save.best[k.n]?0x3ddc5a:0xe8432e}));m.position.copy(onBall(k.lat,k.lon,1.004));m.userData=k;gv.ball.add(m);return m})}
+function pick(k,spin){gv.sel=k;if(spin){gv.rx=k.lat*Math.PI/180;gv.ry=-(k.lon+90)*Math.PI/180;gv.dist=1.9}marks();const el=$('sel');if(!el)return;const r=save.best[k.n];
+el.textContent=k.n+(k.h?', '+k.h+' m':'')+(k.pr?', prominence '+k.pr+' m':'')+'. '+(r?'Best '+fmt(r.t)+', first ascent '+r.first+'.':'Unbagged.');$('climb').hidden=false;$('climb').onclick=()=>start(k)}
+let pinch=0,moved=0;
+gv.cv.onpointerdown=e=>{gv.cv.setPointerCapture(e.pointerId);if(!gv.pts.size)moved=0;gv.pts.set(e.pointerId,[e.clientX,e.clientY]);pinch=0};
+gv.cv.onpointermove=e=>{const o=gv.pts.get(e.pointerId);if(!o)return;const dx=e.clientX-o[0],dy=e.clientY-o[1];gv.pts.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
+if(gv.pts.size>1){const[a,b]=[...gv.pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)gv.dist=Math.max(1.1,Math.min(3.6,1+(gv.dist-1)*pinch/d));pinch=d;moved=99}
+else{const k=(gv.dist-1)*.0028;gv.ry+=dx*k;gv.rx=Math.max(-1.45,Math.min(1.45,gv.rx+dy*k))}};
+gv.cv.onpointerup=gv.cv.onpointercancel=e=>{gv.pts.delete(e.pointerId);pinch=0;if(e.type!=='pointerup'||moved>8)return;
+const r=gv.cv.getBoundingClientRect(),v=new THREE.Vector3();let best=null,near=24;
+for(const m of gv.marks){m.getWorldPosition(v);if(v.z<1/gv.dist)continue;v.project(gv.cam);const d=Math.hypot((v.x+1)/2*r.width-(e.clientX-r.left),(1-v.y)/2*r.height-(e.clientY-r.top));if(d<near){near=d;best=m.userData}}
+if(best)pick(best)};
+(function spinLoop(){requestAnimationFrame(spinLoop);if(!gv.cv.isConnected||$('menu').style.display==='none')return;gv.ball.rotation.set(gv.rx,gv.ry,0);gv.cam.position.z=gv.dist;const z=Math.max(.2,Math.min(1,(gv.dist-1)/1.6));for(const m of gv.marks)m.scale.setScalar(m.userData===gv.sel?z*2:z);gv.ren.render(gv.sc,gv.cam)})();
+function menu(msg=''){run=null;$('hud').hidden=$('quit').hidden=$('sprint').hidden=true;const el=$('menu');el.style.display='block';
+el.innerHTML=`<h1>Peak Baggers</h1><p>${msg||'Spin the globe, pinch to zoom, tap a dot.'}</p><div id="holder"></div><p id="sel">No mountain selected.</p><p id="count" style="font-size:12px">${status}</p>`;
+const w=Math.min(innerWidth-40,560),h=Math.min(w,innerHeight*.52);gv.ren.setSize(w,h);gv.cam.aspect=w/h;gv.cam.updateProjectionMatrix();$('holder').append(gv.cv);gv.pts.clear();
+const add=(text,fn,to=el)=>{const b=document.createElement('button');b.textContent=text;b.style.whiteSpace='pre-line';b.onclick=fn;to.append(b);return b};
+const go=add('Choose my start',()=>{});go.id='climb';go.hidden=true;
+if(save.run&&save.run.pk)add(`Resume ${save.run.pk.n}\n${fmt(save.run.t)} on the clock, energy ${Math.ceil(save.run.e)}`,()=>start(save.run.pk,save.run));
+el.insertAdjacentHTML('beforeend',`<p><b>Max energy ${100+save.bonus}</b></p><input id="find" placeholder="Search mountains"><div id="hits"></div><p><b>Climb any coordinates</b></p><input id="ll" placeholder="Latitude, longitude"><input id="nm" placeholder="Name (optional)">`);
+$('find').oninput=()=>{const q=$('find').value.trim().toLowerCase(),box=$('hits');box.textContent='';if(q)PEAKS.concat(save.custom||[]).filter(k=>k.n.toLowerCase().includes(q)).slice(0,5).forEach(k=>add(k.n,()=>{pick(k,true);el.scrollTop=0},box))};
+add('Choose my start at these coordinates',()=>{const v=[...$('ll').value.matchAll(/(-?\d+(?:\.\d+)?)\s*°?\s*([NSEW])?/gi)].map(m=>/[SW]/i.test(m[2]||'')?-Math.abs(+m[1]):+m[1]);
+if(v.length!==2||Math.abs(v[0])>85||Math.abs(v[1])>180)return menu('Enter decimal coordinates like 45.9763, 7.6586 (latitude up to 85).');
+const[lat,lon]=v,at=lat+', '+lon;let n=$('nm').value.trim()||at;const all=PEAKS.concat(save.custom||[]);let pk=all.find(k=>k.lat===lat&&k.lon===lon);
+if(!pk){if(all.some(k=>k.n===n))n+=' ('+at+')';pk={n,lat,lon};(save.custom=save.custom||[]).push(pk);store()}
+start(pk)});
+marks();if(gv.sel)pick(gv.sel)}
+async function start(pk,saved){if(busy)return;busy=true;$('menu').innerHTML='<h1>Peak Baggers</h1><p>Loading terrain…</p>';
+try{await load(pk)}catch(e){busy=false;return menu('Couldn’t load that mountain. Check your connection or try other coordinates.')}busy=false;
+curPk=pk;if(saved)begin(null,saved);else pickStart()}
+function begin(spot,saved){build();$('menu').style.display='none';$('hud').hidden=$('quit').hidden=$('sprint').hidden=false;$('actions').hidden=$('mapbtn').hidden=$('hint').hidden=false;man.visible=false;
+run=saved?{...saved}:{pk:curPk,ate:[],path:[],near:1e9,x:spot.x,z:spot.z,sx:spot.x,sz:spot.z,t:0,e:100+save.bonus,max:100+save.bonus,moved:false};
+sprint=false;scramble=resting=false;dead=fall=null;vel=[0,0];push=[0,0];msgT=0;yaw=Math.atan2(run.x,run.z);pitch=.08;stream(999)}
+const keep=()=>{if(run&&!dead){save.run={...run};store()}};
+$('quit').onclick=()=>{keep();$('actions').hidden=$('mapbtn').hidden=$('hint').hidden=true;menu()};
+$('mapbtn').onclick=()=>{$('mapinfo').textContent=`${peak.n} · ${Math.round(height(run.x,run.z)+peak.base)} m elevation · ${Math.round(Math.hypot(run.x,run.z))} m from summit · Heading ${Math.round((yaw*180/Math.PI+360)%360)}°`; $('mapcard').style.display='block'};$('closemap').onclick=()=>$('mapcard').style.display='none';
+const hold=(id,fn)=>{const b=$(id);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);fn(true)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>fn(false)};
+hold('scramble',v=>scramble=v);hold('rest',v=>resting=v);$('jump').onpointerdown=e=>{e.preventDefault();jumpUntil=performance.now()+650;hop=1.25};
+addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Space'&&!e.repeat){jumpUntil=performance.now()+650;hop=1.25}if(e.code==='KeyE')scramble=true;if(e.code==='KeyR')resting=true;if(e.code==='ShiftLeft'||e.code==='ShiftRight')sprint=true});
+addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyE')scramble=false;if(e.code==='KeyR')resting=false;if(e.code==='ShiftLeft'||e.code==='ShiftRight')sprint=false});
+$('sprint').onpointerdown=e=>{$('sprint').setPointerCapture(e.pointerId);sprint=true};
+$('sprint').onpointerup=$('sprint').onpointercancel=$('sprint').onlostpointercapture=()=>sprint=false;
+addEventListener('pagehide',keep);document.addEventListener('visibilitychange',()=>{if(document.hidden)keep()});
+function end(msg){save.run=null;store();$('actions').hidden=$('mapbtn').hidden=$('hint').hidden=true;man.visible=true;menu(msg)}
+function finish(){save.ghost=save.ghost||{};const g=save.ghost[peak.n];if(!g||!g.win||run.t<g.t)save.ghost[peak.n]={win:true,t:run.t,path:run.path};
+const old=save.best[peak.n],t=run.t;let msg;
+if(!old){save.bonus+=peak.r;save.best[peak.n]={t,first:new Date().toLocaleDateString()};msg=`You bagged ${peak.n} in ${fmt(t)}. Max energy +${peak.r}.`}
+else if(t<old.t){msg=`New best on ${peak.n}: ${fmt(t)}.`;old.t=t}else msg=`Summit in ${fmt(t)}. Your best is ${fmt(old.t)}.`;end(msg)}
+let move=null,look=null;
+const stick=(on,x,y,kx,ky)=>{for(const[id,a,b]of[['stick',x,y],['knob',kx,ky]]){$(id).style.display=on?'block':'none';$(id).style.left=a+'px';$(id).style.top=b+'px'}};
+const c=ren.domElement;
+c.addEventListener('pointerdown',e=>{const o={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};c.setPointerCapture(e.pointerId);
+if(e.clientX<innerWidth/2&&!move){move=o;stick(1,o.x,o.y,o.x,o.y)}else look=o});
+c.addEventListener('pointermove',e=>{if(move&&e.pointerId===move.id){let dx=e.clientX-move.x,dy=e.clientY-move.y;const l=Math.max(1,Math.hypot(dx,dy)/50);dx/=l;dy/=l;move.dx=dx/50;move.dy=dy/50;stick(1,move.x,move.y,move.x+dx,move.y+dy)}
+else if(look&&e.pointerId===look.id){yaw-=(e.clientX-look.x)*.006;pitch=Math.max(-.9,Math.min(1.2,pitch+(e.clientY-look.y)*.004));look.x=e.clientX;look.y=e.clientY}});
+const up=e=>{if(move&&e.pointerId===move.id){move=null;stick(0,0,0,0,0)}if(look&&e.pointerId===look.id)look=null};
+c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+let last=0,saved=0,frame=0;
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
+if(!run)return;
+const type=kind(run.x,run.z),x=run.x,z=run.z,y0=height(x,z);
+const gx=(height(x+2,z)-height(x-2,z))/4,gz=(height(x,z+2)-height(x,z-2))/4,gl=Math.hypot(gx,gz)||1,dn=[-gx/gl,-gz/gl];
+const say=(m,d=2)=>{msg=m;msgT=d};msgT-=dt;
+const slip=()=>{fall={from:height(run.x,run.z),t:0};vel=[0,0];say('Falling!')};
+if(dead){dead.t+=dt;dead.v=dead.crev?0:Math.max(0,Math.min(18,dead.v+(Math.hypot(gx,gz)*16-4)*dt));run.x+=dn[0]*dead.v*dt;run.z+=dn[1]*dead.v*dt;phase+=dead.v*dt*3;if(dead.v>1)hop=(dead.t*2)%1}
+else if(fall){fall.t+=dt;run.x+=dn[0]*16*dt;run.z+=dn[1]*16*dt;
+if((fall.t>.4&&steep(run.x,run.z)<.9)||fall.t>6){const drop=Math.max(0,fall.from-height(run.x,run.z));run.e-=drop*.5;if(drop>100){run.e=0;run.fell=Math.round(drop)}say('You fell '+Math.round(drop)+' m',3);fall=null}}
+else{let ix=0,iz=0;
+const kf=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),ks=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);if(move&&(move.dx||move.dy)||kf||ks){run.moved=true;const f=move?-move.dy:kf,q=move?move.dx:ks;ix=-Math.sin(yaw)*f+Math.cos(yaw)*q;iz=-Math.cos(yaw)*f-Math.sin(yaw)*q;const m=Math.hypot(ix,iz);if(m>1){ix/=m;iz/=m}}
+const k=type==='ice'?Math.min(1,dt*.9):1;vel=[vel[0]+(ix-vel[0])*k,vel[1]+(iz-vel[1])*k];
+const drift=type==='water'?.8:type==='scree'?.35:0;
+const pace=scramble?.58:sprint?1.6:1;let dx=(vel[0]*6*pace+dn[0]*drift+push[0])*dt,dz=(vel[1]*6*pace+dn[1]*drift+push[1])*dt;
+push=push.map(v=>v*Math.max(0,1-dt*5));
+const seg=(px,pz,o)=>{const[ox,oz,hx,hz]=o,l=hx*hx+hz*hz,u=l?Math.max(-1,Math.min(1,((px-ox)*hx+(pz-oz)*hz)/l)):0;return Math.hypot(px-ox-hx*u,pz-oz-hz*u)};
+const ci=Math.floor(x/CH),cj=Math.floor(z/CH),close=[],cr=[];
+for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++){const g=chunks.get(i+','+j);if(!g)continue;close.push(...g.userData.obs);cr.push(...g.userData.cr);
+const u=g.userData.bush;if(u&&u.visible&&Math.hypot(u.position.x-x,u.position.z-z)<1.8){u.visible=false;run.ate.push(i+','+j);run.e=Math.min(run.max,run.e+10);say('Berries! +10 energy')}}
+const ok=(px,pz)=>(height(px,pz)<=y0||steep(px,pz)<=MAX+(scramble?.42:0))&&!close.some(o=>{const d=seg(px,pz,o);return !(performance.now()<jumpUntil&&o[4]<2.2)&&d<o[4]&&d<seg(x,z,o)});
+let nx=x+dx,nz=z+dz;
+if(!ok(nx,nz)){if(ok(nx,z))nz=z;else if(ok(x,nz))nx=x;else{nx=x;nz=z}vel=[0,0];if(ix||iz)say('Blocked, go around',.5)}
+run.x=nx;run.z=nz;if(cr.some(c=>seg(nx,nz,c)<c[4]*.9)){run.e=0;run.crev=true}
+const moved=Math.hypot(nx-x,nz-z),walk=Math.min(moved,Math.hypot(ix,iz)*6*pace*dt),grade=Math.max(0,(height(nx,nz)-y0)/(moved||1));
+run.e-=walk*T[type][2]*(1+grade*1.2)*peak.k*(sprint?3:1)*(scramble?1.65:1);if(resting&&moved<.03){run.e=Math.min(run.max,run.e+2.8*dt);say('Resting · recovering energy',.3)}if(scramble&&walk>0)say('Scrambling · move carefully',.35);
+if(walk>0){man.rotation.y=Math.atan2(-ix,-iz);phase+=walk*2.5;stride+=walk;
+if(type==='boulder'&&stride>1.4){stride=0;const r=Math.random()*6.3;push=[Math.cos(r)*4.5,Math.sin(r)*4.5];hop=1}
+if(type==='rock'&&Math.random()<walk*.004)slip()}
+if(moved>0&&steep(nx,nz)>MAX)slip()}
+if(run.moved&&!dead){run.t+=dt;while(run.path.length<run.t*2)run.path.push([Math.round(run.x*10)/10,Math.round(run.z*10)/10]);run.near=Math.min(run.near,Math.hypot(run.x,run.z));if(!fall&&!(move&&(move.dx||move.dy)))run.e-=.2*dt}
+hop=Math.max(0,hop-dt*3);man.rotation.order='YXZ';man.rotation.x=dead?(dead.crev?0:dead.v>1?dead.t*8:-1.57):fall?fall.t*9:0;man.rotation.z=dead&&dead.v>1?Math.sin(dead.t*11):0;
+const note=dead?(dead.crev?'Crevasse!':dead.drop?'Fatal fall!':'Out of energy!'):msgT>0?msg:T[type][0];
+const y=height(run.x,run.z),jumping=performance.now()<jumpUntil;const jumpLift=jumping?Math.sin((1-(jumpUntil-performance.now())/650)*Math.PI)*1.05:0;man.position.set(run.x,y-(dead&&dead.crev?dead.t*7:0)+Math.sin(hop*Math.PI)*.8-(type==='snow'?.45:type==='mud'?.6:0),run.z);legs[0].rotation.x=Math.sin(phase)*.7;legs[1].rotation.x=-legs[0].rotation.x;arms[0].rotation.x=-legs[0].rotation.x*.8;arms[1].rotation.x=legs[0].rotation.x*.8;
+const sec=now/1000,pi=Math.floor(run.x/CH),pj=Math.floor(run.z/CH);
+for(const[k,g]of chunks){const[i,j]=k.split(',');const on=Math.abs(i-pi)<=2&&Math.abs(j-pj)<=2;for(const m of g.userData.small)m.visible=on}
+birds.forEach((b,n)=>{const a=sec*.25+n*.35,r=38+n*4;b.position.set(run.x+Math.cos(a)*r,y+20+n*1.5+Math.sin(sec+n)*3,run.z+Math.sin(a)*r);b.rotation.y=-a;b.children[0].rotation.z=Math.sin(sec*7+n)*.55;b.children[1].rotation.z=-b.children[0].rotation.z});
+const eyeY=y+1.68+jumpLift-(type==='snow'?.18:type==='mud'?.22:0)+Math.sin(phase*2)*.035;const fx=-Math.sin(yaw)*Math.cos(pitch),fz=-Math.cos(yaw)*Math.cos(pitch);cam.position.set(run.x,eyeY,run.z);cam.lookAt(run.x+fx*18,eyeY+Math.sin(pitch)*18,run.z+fz*18);
+const gh=save.ghost&&save.ghost[peak.n];ghost.visible=!!(gh&&gh.path.length);
+if(ghost.visible){const i=Math.min(run.t*2,gh.path.length-1),a=gh.path[Math.floor(i)],b=gh.path[Math.ceil(i)],u=i%1,px=a[0]+(b[0]-a[0])*u,pz=a[1]+(b[1]-a[1])*u;ghost.position.set(px,height(px,pz),pz);if(a!==b&&(a[0]!==b[0]||a[1]!==b[1]))ghost.rotation.y=Math.atan2(a[0]-b[0],a[1]-b[1])}
+if(++frame%3===0)stream(1);
+$('ground').textContent=note;$('time').textContent=fmt(run.t);$('hint').textContent=scramble?'SCRAMBLING · slower movement, higher grip':resting?'RESTING · recovering energy':`WASD move · Mouse look · Shift sprint · Space jump · E scramble · R rest`;
+$('alt').textContent=Math.round(y+peak.base)+' m of '+peak.h;
+$('en').textContent='Energy '+Math.max(0,Math.ceil(run.e));$('fill').style.width=Math.max(0,run.e/run.max*100)+'%';
+ren.clear();ren.render(far,cam);ren.clearDepth();ren.render(near,cam);
+if(now-saved>5000){saved=now;keep()}
+if(dead){if(dead.t>7||(dead.t>2.5&&dead.v<.5))end(dead.crev?`You fell into a crevasse on ${peak.n}.`:dead.drop?`You died after falling ${dead.drop} m on ${peak.n}.`:`Out of energy on ${peak.n}, ${dead.alt}. Try a different line.`)}else if(Math.hypot(run.x,run.z)<6)finish();else if(run.e<=0){save.ghost=save.ghost||{};const g=save.ghost[peak.n];if(!g||(!g.win&&run.near<g.d))save.ghost[peak.n]={win:false,d:run.near,path:run.path};dead={t:0,v:run.crev?0:5,crev:run.crev,drop:run.fell,alt:$('alt').textContent};fall=null;save.run=null;store()}}
+let status;
+status=PEAKS.length+' mountains on the globe';menu();requestAnimationFrame(loop);
+</script></body></html>
