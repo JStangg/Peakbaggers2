@@ -27,12 +27,12 @@ button{display:block;width:100%;text-align:left;margin:10px 0;padding:14px;borde
 #hint{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);padding:7px 12px;background:#14232bcc;color:#fff;border-radius:20px;font-size:12px;pointer-events:none;white-space:nowrap}
 @media(min-width:700px){#actions button{width:88px;height:46px}#hint{bottom:12px}}
 </style></head><body>
-<div id="hud" hidden><div class="row"><span id="ground"></span><span id="time"></span></div><div id="bar"><div id="fill"></div></div><div class="row"><span id="alt"></span><span id="en"></span></div></div>
+<div id="hud" hidden><div class="row"><span id="ground"></span><span id="time"></span></div><div id="bar"><div id="fill"></div></div><div class="row"><span id="alt"></span><span id="en"></span></div><div class="row" style="font-size:12px;margin-top:5px"><span id="kit">FOOD 3 · PITONS 2</span><span id="condition">EXPEDITION</span></div></div>
 <button id="sprint" hidden style="position:fixed;right:20px;bottom:calc(env(safe-area-inset-bottom,0px) + 80px);width:88px;height:88px;border-radius:50%;text-align:center;touch-action:none;-webkit-touch-callout:none">Sprint</button>
 <button id="quit" hidden style="position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);width:auto;padding:8px 14px">Save and exit</button>
 <button id="mapbtn" hidden>Map / compass</button>
-<div id="actions" hidden><button id="jump">JUMP</button><button id="scramble">SCRAMBLE<br>hold</button><button id="rest">REST<br>hold</button></div>
-<div id="mapcard"><h2>Field map</h2><p id="mapinfo"></p><p>North is up. The summit is at the centre of your route. Use the compass heading to orient yourself.</p><button id="closemap">Back to trail</button></div><div id="hint" hidden>WASD move · Mouse look · Shift sprint · Space jump · E scramble · R rest</div>
+<div id="actions" hidden><button id="jump">JUMP</button><button id="scramble">CLIMB<br>hold</button><button id="food">EAT<br>3 left</button><button id="piton">PITON<br>2 left</button><button id="rest">REST<br>hold</button></div>
+<div id="mapcard"><h2>Field map</h2><p id="mapinfo"></p><p>North is up. The summit is at the centre of your route. Use the compass heading to orient yourself.</p><button id="closemap">Back to trail</button></div><div id="hint" hidden>WASD move · Mouse look · Shift sprint · Space jump · E climb · F food · Q piton · R rest</div>
 <div id="stick"></div><div id="knob"></div>
 <div id="menu"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -47,6 +47,7 @@ try{Object.assign(save,JSON.parse(localStorage.getItem('pbreal')||'{}'))}catch(e
 const store=()=>{try{localStorage.setItem('pbreal',JSON.stringify(save))}catch(e){}};
 let sprint=false,scramble=false,resting=false,jumpUntil=0,ghost,dead=null,peak,run=null,yaw=0,pitch=.08,phase=0,fall=null,vel=[0,0],push=[0,0],hop=0,msg='',msgT=0,stride=0;
 const keys={};
+let snacks=3,pitons=2,anchored=false,anchorFlash=0;
 const logG=new THREE.CylinderGeometry(.55,.65,9,10);logG.rotateZ(Math.PI/2);
 function noise(x,z,s){const f=(a,b)=>{const v=Math.sin(a*127.1+b*311.7+s*74.7)*43758.5;return v-Math.floor(v)};
 const i=Math.floor(x),j=Math.floor(z);let u=x-i,v=z-j;u=u*u*(3-2*u);v=v*v*(3-2*v);
@@ -204,7 +205,7 @@ for(const m of gv.marks){m.getWorldPosition(v);if(v.z<1/gv.dist)continue;v.proje
 if(best)pick(best)};
 (function spinLoop(){requestAnimationFrame(spinLoop);if(!gv.cv.isConnected||$('menu').style.display==='none')return;gv.ball.rotation.set(gv.rx,gv.ry,0);gv.cam.position.z=gv.dist;const z=Math.max(.2,Math.min(1,(gv.dist-1)/1.6));for(const m of gv.marks)m.scale.setScalar(m.userData===gv.sel?z*2:z);gv.ren.render(gv.sc,gv.cam)})();
 function menu(msg=''){run=null;$('hud').hidden=$('quit').hidden=$('sprint').hidden=true;const el=$('menu');el.style.display='block';
-el.innerHTML=`<h1>Peak Baggers</h1><p>${msg||'Spin the globe, pinch to zoom, tap a dot.'}</p><div id="holder"></div><p id="sel">No mountain selected.</p><p id="count" style="font-size:12px">${status}</p>`;
+el.innerHTML=`<h1>Peak Baggers</h1><p>${msg||'A real-world mountain expedition. Choose a peak, plan your approach and climb through its actual terrain.'}</p><div id="holder"></div><p id="sel">No mountain selected.</p><p id="count" style="font-size:12px">${status}</p>`;
 const w=Math.min(innerWidth-40,560),h=Math.min(w,innerHeight*.52);gv.ren.setSize(w,h);gv.cam.aspect=w/h;gv.cam.updateProjectionMatrix();$('holder').append(gv.cv);gv.pts.clear();
 const add=(text,fn,to=el)=>{const b=document.createElement('button');b.textContent=text;b.style.whiteSpace='pre-line';b.onclick=fn;to.append(b);return b};
 const go=add('Choose my start',()=>{});go.id='climb';go.hidden=true;
@@ -220,15 +221,17 @@ marks();if(gv.sel)pick(gv.sel)}
 async function start(pk,saved){if(busy)return;busy=true;$('menu').innerHTML='<h1>Peak Baggers</h1><p>Loading terrain…</p>';
 try{await load(pk)}catch(e){busy=false;return menu('Couldn’t load that mountain. Check your connection or try other coordinates.')}busy=false;
 curPk=pk;if(saved)begin(null,saved);else pickStart()}
-function begin(spot,saved){build();$('menu').style.display='none';$('hud').hidden=$('quit').hidden=$('sprint').hidden=false;$('actions').hidden=$('mapbtn').hidden=$('hint').hidden=false;man.visible=false;
+function begin(spot,saved){build();snacks=3;pitons=2;anchored=false;anchorFlash=0;$('menu').style.display='none';$('hud').hidden=$('quit').hidden=$('sprint').hidden=false;$('actions').hidden=$('mapbtn').hidden=$('hint').hidden=false;man.visible=false;
 run=saved?{...saved}:{pk:curPk,ate:[],path:[],near:1e9,x:spot.x,z:spot.z,sx:spot.x,sz:spot.z,t:0,e:100+save.bonus,max:100+save.bonus,moved:false};
 sprint=false;scramble=resting=false;dead=fall=null;vel=[0,0];push=[0,0];msgT=0;yaw=Math.atan2(run.x,run.z);pitch=.08;stream(999)}
 const keep=()=>{if(run&&!dead){save.run={...run};store()}};
+$('food').onclick=()=>{if(!run||snacks<=0||run.e>=run.max-1)return;snacks=snacks-1;run.e=Math.min(run.max,run.e+32);msg='Trail food · energy restored';msgT=2;$('food').textContent='EAT\n'+snacks+' left'};
+$('piton').onclick=()=>{if(!run||pitons<=0||anchored)return;pitons--;anchored=true;anchorFlash=performance.now()+9000;msg='Piton secured · next fall protected';msgT=3;$('piton').textContent='PITON\n'+pitons+' left'};
 $('quit').onclick=()=>{keep();$('actions').hidden=$('mapbtn').hidden=$('hint').hidden=true;menu()};
 $('mapbtn').onclick=()=>{$('mapinfo').textContent=`${peak.n} · ${Math.round(height(run.x,run.z)+peak.base)} m elevation · ${Math.round(Math.hypot(run.x,run.z))} m from summit · Heading ${Math.round((yaw*180/Math.PI+360)%360)}°`; $('mapcard').style.display='block'};$('closemap').onclick=()=>$('mapcard').style.display='none';
 const hold=(id,fn)=>{const b=$(id);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);fn(true)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>fn(false)};
 hold('scramble',v=>scramble=v);hold('rest',v=>resting=v);$('jump').onpointerdown=e=>{e.preventDefault();jumpUntil=performance.now()+650;hop=1.25};
-addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Space'&&!e.repeat){jumpUntil=performance.now()+650;hop=1.25}if(e.code==='KeyE')scramble=true;if(e.code==='KeyR')resting=true;if(e.code==='ShiftLeft'||e.code==='ShiftRight')sprint=true});
+addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Space'&&!e.repeat){jumpUntil=performance.now()+650;hop=1.25}if(e.code==='KeyE')scramble=true;if(e.code==='KeyR')resting=true;if(e.code==='KeyF')$('food').click();if(e.code==='KeyQ')$('piton').click();if(e.code==='ShiftLeft'||e.code==='ShiftRight')sprint=true});
 addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyE')scramble=false;if(e.code==='KeyR')resting=false;if(e.code==='ShiftLeft'||e.code==='ShiftRight')sprint=false});
 $('sprint').onpointerdown=e=>{$('sprint').setPointerCapture(e.pointerId);sprint=true};
 $('sprint').onpointerup=$('sprint').onpointercancel=$('sprint').onlostpointercapture=()=>sprint=false;
@@ -250,10 +253,10 @@ c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
 let last=0,saved=0,frame=0;
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
 if(!run)return;
-const type=kind(run.x,run.z),x=run.x,z=run.z,y0=height(x,z);
+const type=kind(run.x,run.z),x=run.x,z=run.z,y0=height(x,z);if(anchored&&performance.now()>anchorFlash){anchored=false;anchorFlash=0;msg='Piton protection expired';msgT=2}
 const gx=(height(x+2,z)-height(x-2,z))/4,gz=(height(x,z+2)-height(x,z-2))/4,gl=Math.hypot(gx,gz)||1,dn=[-gx/gl,-gz/gl];
 const say=(m,d=2)=>{msg=m;msgT=d};msgT-=dt;
-const slip=()=>{fall={from:height(run.x,run.z),t:0};vel=[0,0];say('Falling!')};
+const slip=()=>{if(anchored&&performance.now()<anchorFlash){anchored=false;anchorFlash=0;vel=[0,0];say('Piton caught your fall!',3);return}fall={from:height(run.x,run.z),t:0};vel=[0,0];say('Falling!')};
 if(dead){dead.t+=dt;dead.v=dead.crev?0:Math.max(0,Math.min(18,dead.v+(Math.hypot(gx,gz)*16-4)*dt));run.x+=dn[0]*dead.v*dt;run.z+=dn[1]*dead.v*dt;phase+=dead.v*dt*3;if(dead.v>1)hop=(dead.t*2)%1}
 else if(fall){fall.t+=dt;run.x+=dn[0]*16*dt;run.z+=dn[1]*16*dt;
 if((fall.t>.4&&steep(run.x,run.z)<.9)||fall.t>6){const drop=Math.max(0,fall.from-height(run.x,run.z));run.e-=drop*.5;if(drop>100){run.e=0;run.fell=Math.round(drop)}say('You fell '+Math.round(drop)+' m',3);fall=null}}
@@ -288,9 +291,9 @@ const eyeY=y+1.68+jumpLift-(type==='snow'?.18:type==='mud'?.22:0)+Math.sin(phase
 const gh=save.ghost&&save.ghost[peak.n];ghost.visible=!!(gh&&gh.path.length);
 if(ghost.visible){const i=Math.min(run.t*2,gh.path.length-1),a=gh.path[Math.floor(i)],b=gh.path[Math.ceil(i)],u=i%1,px=a[0]+(b[0]-a[0])*u,pz=a[1]+(b[1]-a[1])*u;ghost.position.set(px,height(px,pz),pz);if(a!==b&&(a[0]!==b[0]||a[1]!==b[1]))ghost.rotation.y=Math.atan2(a[0]-b[0],a[1]-b[1])}
 if(++frame%3===0)stream(1);
-$('ground').textContent=note;$('time').textContent=fmt(run.t);$('hint').textContent=scramble?'SCRAMBLING · slower movement, higher grip':resting?'RESTING · recovering energy':`WASD move · Mouse look · Shift sprint · Space jump · E scramble · R rest`;
+$('ground').textContent=note;$('time').textContent=fmt(run.t);$('hint').textContent=scramble?'SCRAMBLING · slower movement, higher grip':resting?'RESTING · recovering energy':`WASD move · Mouse look · Shift sprint · Space jump · E climb · F food · Q piton · R rest`;
 $('alt').textContent=Math.round(y+peak.base)+' m of '+peak.h;
-$('en').textContent='Energy '+Math.max(0,Math.ceil(run.e));$('fill').style.width=Math.max(0,run.e/run.max*100)+'%';
+$('en').textContent='Energy '+Math.max(0,Math.ceil(run.e));$('kit').textContent=`FOOD ${snacks} · PITONS ${pitons}${anchored?' · ANCHORED':''}`;$('food').textContent='EAT\n'+snacks+' left';$('piton').textContent=anchored?'ANCHORED':'PITON\n'+pitons+' left';$('piton').disabled=pitons<=0||anchored;$('food').disabled=snacks<=0||run.e>=run.max-1;$('fill').style.width=Math.max(0,run.e/run.max*100)+'%';
 ren.clear();ren.render(far,cam);ren.clearDepth();ren.render(near,cam);
 if(now-saved>5000){saved=now;keep()}
 if(dead){if(dead.t>7||(dead.t>2.5&&dead.v<.5))end(dead.crev?`You fell into a crevasse on ${peak.n}.`:dead.drop?`You died after falling ${dead.drop} m on ${peak.n}.`:`Out of energy on ${peak.n}, ${dead.alt}. Try a different line.`)}else if(Math.hypot(run.x,run.z)<6)finish();else if(run.e<=0){save.ghost=save.ghost||{};const g=save.ghost[peak.n];if(!g||(!g.win&&run.near<g.d))save.ghost[peak.n]={win:false,d:run.near,path:run.path};dead={t:0,v:run.crev?0:5,crev:run.crev,drop:run.fell,alt:$('alt').textContent};fall=null;save.run=null;store()}}
